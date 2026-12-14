@@ -1,0 +1,46 @@
+export component TrayApp inherits SystemTrayIcon {
+    icon: @image-url("../assets/icon.png");
+    tooltip: "KeyClipboard - Click to open settings";
+    visible: true;
+
+    callback open-settings();
+    callback open-shortcuts();
+    callback open-about();
+    callback exit-app();
+
+    clicked => {
+        root.open-settings();
+    }
+
+    Menu {
+        MenuItem {
+            title: "Settings (CapsLock+S)";
+            activated => {
+                root.open-settings();
+            }
+        }
+
+        MenuItem {
+            title: "Shortcuts";
+            activated => {
+                root.open-shortcuts();
+            }
+        }
+
+        MenuItem {
+            title: "About";
+            activated => {
+                root.open-about();
+            }
+        }
+
+        MenuSeparator { }
+
+        MenuItem {
+            title: "Exit";
+            activated => {
+                root.exit-app();
+            }
+        }
+    }
+}

@@ -1,0 +1,32 @@
+[package]
+name = "key_clipboard"
+version = "2.0.0"
+edition = "2024"
+description = "A Clipboard Manager with Advanced features and Hotkeys for Windows"
+license = "GPL-3.0-only"
+
+[[bin]]
+name = "KeyClipboard"
+path = "src/main.rs"
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-software",
+    "software-renderer-systemfonts",
+    "accessibility",
+    "compat-1-2",
+    "system-tray",
+    "raw-window-handle-06",
+] }
+
+[build-dependencies]
+slint-build = "1.19"
+winresource = "0.1"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
