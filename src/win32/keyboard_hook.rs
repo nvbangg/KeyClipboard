@@ -1,22 +1,31 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use std::thread;
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{
     GetCurrentThread, GetCurrentThreadId, SetThreadPriority, THREAD_PRIORITY_HIGHEST,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_CAPITAL, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT, VK_V,
+    GetAsyncKeyState, VK_CAPITAL, VK_CONTROL, VK_LCONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_MENU,
+    VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT, VK_V,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, KBDLLHOOKSTRUCT, MSG, PostThreadMessageW,
-    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP,
-    WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    CallNextHookEx, DispatchMessageW, GetForegroundWindow, GetMessageW, KBDLLHOOKSTRUCT,
+    LLKHF_INJECTED, LLKHF_LOWER_IL_INJECTED, LLKHF_UP, MSG, PostThreadMessageW, SetWindowsHookExW,
+    TranslateMessage, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT,
+    WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
 use crate::state::{FormatMode, TabKind};
 use crate::win32::input_sim::{self, MAGIC_INJECT_TAG};
+
+const CAPS_UNUSED_STALE_MS: u64 = 1200;
+const CAPS_USED_STALE_MS: u64 = 6000;
+const CAPS_OTHER_KEY_STALE_MS: u64 = 1500;
+const RAW_TOGGLE_WINDOW_MS: u64 = 250;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HotkeyCommand {
@@ -63,6 +72,10 @@ enum HookSideEffect {
 struct HookState {
     caps_held: bool,
     caps_used_as_modifier: bool,
+    caps_saw_other_key: bool,
+    caps_last_activity: Option<Instant>,
+    pending_raw_toggle: bool,
+    raw_up_at: Option<Instant>,
     swallowed_vk: [bool; 256],
 }
 
@@ -71,7 +84,42 @@ impl HookState {
         Self {
             caps_held: false,
             caps_used_as_modifier: false,
+            caps_saw_other_key: false,
+            caps_last_activity: None,
+            pending_raw_toggle: false,
+            raw_up_at: None,
             swallowed_vk: [false; 256],
+        }
+    }
+
+    fn clear_caps(&mut self) {
+        self.caps_held = false;
+        self.caps_used_as_modifier = false;
+        self.caps_saw_other_key = false;
+        self.caps_last_activity = None;
+        self.pending_raw_toggle = false;
+        self.raw_up_at = None;
+    }
+
+    fn is_caps_stale(&self, now: Instant, fg_valid: bool) -> bool {
+        if !self.caps_held {
+            return false;
+        }
+        if !fg_valid {
+            return true;
+        }
+        let Some(last) = self.caps_last_activity else {
+            return true;
+        };
+        let elapsed = now.saturating_duration_since(last);
+        if !self.caps_used_as_modifier && !self.caps_saw_other_key {
+            // While physically held without pressing another key, Windows auto-repeat refreshes
+            // `caps_last_activity` within <= 1000ms.
+            elapsed > Duration::from_millis(CAPS_UNUSED_STALE_MS)
+        } else if self.caps_saw_other_key && !self.caps_used_as_modifier {
+            elapsed > Duration::from_millis(CAPS_OTHER_KEY_STALE_MS)
+        } else {
+            elapsed > Duration::from_millis(CAPS_USED_STALE_MS)
         }
     }
 }
@@ -95,6 +143,24 @@ impl KeyboardHookHandle {
             unsafe {
                 let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0));
             }
+        }
+    }
+}
+
+/// Called from the Raw Input (`WM_INPUT`) listener whenever the physical keyboard driver
+/// reports `CapsLock` release (`RI_KEY_BREAK`). Guarantees `caps_held` never sticks even if
+/// another low-level hook drops `WM_KEYUP`.
+pub fn notify_raw_capslock_up() {
+    if let Some(ctx) = HOOK_CTX.get() {
+        let mut st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+        if st.caps_held {
+            let was_clean_tap = !st.caps_used_as_modifier && !st.caps_saw_other_key;
+            st.caps_held = false;
+            st.caps_used_as_modifier = false;
+            st.caps_saw_other_key = false;
+            st.caps_last_activity = None;
+            st.pending_raw_toggle = was_clean_tap;
+            st.raw_up_at = was_clean_tap.then(Instant::now);
         }
     }
 }
@@ -138,8 +204,9 @@ where
             let tid = GetCurrentThreadId();
             let _ = tid_tx.send(tid);
 
+            let hmod = GetModuleHandleW(None).ok().map(Into::into);
             let Ok(hook) =
-                SetWindowsHookExW(WH_KEYBOARD_LL, Some(low_level_keyboard_proc), None, 0)
+                SetWindowsHookExW(WH_KEYBOARD_LL, Some(low_level_keyboard_proc), hmod, 0)
             else {
                 return;
             };
@@ -162,6 +229,23 @@ where
 
 fn is_vk_down(vk: u16) -> bool {
     (unsafe { GetAsyncKeyState(vk as i32) } as u16 & 0x8000) != 0
+}
+
+fn is_modifier_vk(vk: u32) -> bool {
+    matches!(
+        vk as u16,
+        x if x == VK_CONTROL.0
+            || x == VK_LCONTROL.0
+            || x == VK_RCONTROL.0
+            || x == VK_SHIFT.0
+            || x == VK_LSHIFT.0
+            || x == VK_RSHIFT.0
+            || x == VK_MENU.0
+            || x == VK_LMENU.0
+            || x == VK_RMENU.0
+            || x == VK_LWIN.0
+            || x == VK_RWIN.0
+    )
 }
 
 pub fn map_capslock_hotkey(vk: u32, ctrl: bool, shift: bool, alt: bool) -> Option<HotkeyCommand> {
@@ -308,7 +392,11 @@ unsafe extern "system" fn low_level_keyboard_proc(
     }
 
     let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
-    if info.dwExtraInfo == MAGIC_INJECT_TAG {
+    // Ignore all synthetic/injected keystrokes (our own SendInput, IMEs like UniKey/EVKey, etc.)
+    if info.dwExtraInfo == MAGIC_INJECT_TAG
+        || info.flags.contains(LLKHF_INJECTED)
+        || info.flags.contains(LLKHF_LOWER_IL_INJECTED)
+    {
         return unsafe { CallNextHookEx(None, code, wparam, lparam) };
     }
 
@@ -317,9 +405,10 @@ unsafe extern "system" fn low_level_keyboard_proc(
     };
 
     let msg = wparam.0 as u32;
-    let is_down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
-    let is_up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
+    let is_up = info.flags.contains(LLKHF_UP) || msg == WM_KEYUP || msg == WM_SYSKEYUP;
+    let is_down = !is_up && (msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN);
     let vk = info.vkCode;
+    let now = Instant::now();
 
     if vk == VK_CAPITAL.0 as u32 {
         let mut st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
@@ -327,15 +416,23 @@ unsafe extern "system" fn low_level_keyboard_proc(
             if !st.caps_held {
                 st.caps_held = true;
                 st.caps_used_as_modifier = false;
+                st.caps_saw_other_key = false;
+                st.pending_raw_toggle = false;
+                st.raw_up_at = None;
             }
+            st.caps_last_activity = Some(now);
             return LRESULT(1);
         }
         if is_up {
-            let should_toggle = st.caps_held && !st.caps_used_as_modifier;
-            st.caps_held = false;
-            st.caps_used_as_modifier = false;
+            let toggle_from_held =
+                st.caps_held && !st.caps_used_as_modifier && !st.caps_saw_other_key;
+            let toggle_from_raw = st.pending_raw_toggle
+                && st.raw_up_at.is_some_and(|t| {
+                    now.saturating_duration_since(t) < Duration::from_millis(RAW_TOGGLE_WINDOW_MS)
+                });
+            st.clear_caps();
             drop(st);
-            if should_toggle {
+            if toggle_from_held || toggle_from_raw {
                 let _ = ctx.tx.send(HookSideEffect::ToggleCapsLock);
             }
             return LRESULT(1);
@@ -351,29 +448,41 @@ unsafe extern "system" fn low_level_keyboard_proc(
     }
 
     if is_down {
-        let ctrl = is_vk_down(VK_CONTROL.0);
-        let shift = is_vk_down(VK_SHIFT.0);
-        let alt = is_vk_down(VK_MENU.0);
+        let fg_valid = !unsafe { GetForegroundWindow() }.is_invalid();
+        let ctrl = is_vk_down(VK_LCONTROL.0) || is_vk_down(VK_RCONTROL.0);
+        let shift = is_vk_down(VK_LSHIFT.0) || is_vk_down(VK_RSHIFT.0);
+        let alt = is_vk_down(VK_LMENU.0) || is_vk_down(VK_RMENU.0);
         let win = is_vk_down(VK_LWIN.0) || is_vk_down(VK_RWIN.0);
 
         let caps_held = {
-            let st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+            let mut st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+            if st.is_caps_stale(now, fg_valid) {
+                st.clear_caps();
+            }
             st.caps_held
         };
 
-        if caps_held && let Some(cmd) = map_capslock_hotkey(vk, ctrl, shift, alt) {
-            {
-                let mut st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
-                st.caps_used_as_modifier = true;
-                if (vk as usize) < 256 {
-                    st.swallowed_vk[vk as usize] = true;
+        if caps_held {
+            if let Some(cmd) = map_capslock_hotkey(vk, ctrl, shift, alt) {
+                {
+                    let mut st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+                    st.caps_used_as_modifier = true;
+                    st.caps_last_activity = Some(now);
+                    if (vk as usize) < 256 {
+                        st.swallowed_vk[vk as usize] = true;
+                    }
                 }
+                if alt {
+                    let _ = ctx.tx.send(HookSideEffect::SendMenuMask);
+                }
+                let _ = ctx.tx.send(HookSideEffect::Dispatch(cmd));
+                return LRESULT(1);
             }
-            if alt {
-                let _ = ctx.tx.send(HookSideEffect::SendMenuMask);
+
+            if !is_modifier_vk(vk) {
+                let mut st = ctx.state.lock().unwrap_or_else(|e| e.into_inner());
+                st.caps_saw_other_key = true;
             }
-            let _ = ctx.tx.send(HookSideEffect::Dispatch(cmd));
-            return LRESULT(1);
         }
 
         // Replace Windows Clipboard (Win+V)
@@ -462,5 +571,21 @@ mod tests {
                 format_latest: true,
             })
         );
+    }
+
+    #[test]
+    fn caps_stale_detection_prevents_stuck_state() {
+        let mut st = HookState::new();
+        let t0 = Instant::now();
+        st.caps_held = true;
+        st.caps_last_activity = Some(t0);
+
+        assert!(!st.is_caps_stale(t0 + Duration::from_millis(500), true));
+        assert!(st.is_caps_stale(t0 + Duration::from_millis(1500), true));
+        assert!(st.is_caps_stale(t0 + Duration::from_millis(10), false));
+
+        st.caps_used_as_modifier = true;
+        assert!(!st.is_caps_stale(t0 + Duration::from_secs(3), true));
+        assert!(st.is_caps_stale(t0 + Duration::from_secs(7), true));
     }
 }

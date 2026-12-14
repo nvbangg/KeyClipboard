@@ -498,6 +498,7 @@ fn populate_settings_window(win: &SettingsWindow, ctrl: &AppController) {
     win.set_line_option(fmt.line_option.as_u8() as i32);
     win.set_case_option(fmt.case_option.as_u8() as i32);
     win.set_separator_option(fmt.separator_option.as_u8() as i32);
+    win.invoke_sync_dropdowns();
 }
 
 fn read_settings_from_window(win: &SettingsWindow, ctrl: &mut AppController) {
@@ -625,6 +626,7 @@ pub fn show_settings(ctrl: &Rc<RefCell<AppController>>) {
         system::apply_window_style(hwnd, true, true, false);
         system::activate_window(hwnd);
     }
+    win.invoke_focus_root();
 }
 
 fn switch_next_preset(ctrl: &Rc<RefCell<AppController>>) {
@@ -701,6 +703,7 @@ fn show_new_preset_dialog(ctrl: &Rc<RefCell<AppController>>) {
         system::apply_window_style(hwnd, true, true, false);
         system::activate_window(hwnd);
     }
+    win.invoke_focus_input();
 }
 
 fn populate_advanced_window(win: &AdvancedWindow, adv: &AdvancedSettings) {
@@ -817,6 +820,7 @@ pub fn show_advanced(ctrl: &Rc<RefCell<AppController>>) {
         system::apply_window_style(hwnd, true, true, false);
         system::activate_window(hwnd);
     }
+    win.invoke_focus_root();
 }
 
 pub fn show_shortcuts(ctrl: &Rc<RefCell<AppController>>) {
@@ -856,6 +860,7 @@ pub fn show_info_dialog(ctrl: &Rc<RefCell<AppController>>, title: &str, body: &s
         system::apply_window_style(hwnd, true, false, false);
         system::activate_window(hwnd);
     }
+    win.invoke_focus_root();
 }
 
 pub fn show_about(ctrl: &Rc<RefCell<AppController>>) {
@@ -897,6 +902,7 @@ pub fn show_about(ctrl: &Rc<RefCell<AppController>>) {
         system::apply_window_style(hwnd, true, true, false);
         system::activate_window(hwnd);
     }
+    win.invoke_focus_root();
 }
 
 pub fn show_confirm_dialog(
@@ -958,6 +964,7 @@ pub fn show_confirm_dialog(
         system::apply_window_style(hwnd, true, true, false);
         system::activate_window(hwnd);
     }
+    win.invoke_focus_root();
 }
 
 fn execute_confirmed_action(ctrl: &Rc<RefCell<AppController>>, action: ConfirmAction) {

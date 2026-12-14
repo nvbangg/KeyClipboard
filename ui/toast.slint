@@ -6,8 +6,8 @@ export component ToastWindow inherits Window {
     title: "KeyClipboard";
     no-frame: true;
     always-on-top: true;
-    width: 320px;
-    height: 44px;
+    width: max(260px, min(460px, msg-text.preferred-width + 40px));
+    height: 46px;
 
     Rectangle {
         background: Palette.alternate-background;
@@ -15,7 +15,7 @@ export component ToastWindow inherits Window {
         border-width: 1px;
         border-radius: 6px;
 
-        Text {
+        msg-text := Text {
             text: root.message;
             font-size: 14px;
             font-weight: 600;
@@ -23,7 +23,7 @@ export component ToastWindow inherits Window {
             horizontal-alignment: center;
             vertical-alignment: center;
             overflow: elide;
-            width: parent.width - 20px;
+            max-width: parent.width - 24px;
         }
     }
 }

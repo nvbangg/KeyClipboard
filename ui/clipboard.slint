@@ -64,6 +64,7 @@ export component ClipboardWindow inherits Window {
     title: "Clipboard Manager";
     icon: @image-url("../assets/icon.png");
     always-on-top: true;
+    forward-focus: list-focus;
     preferred-width: 720px;
     preferred-height: 570px;
     min-width: 560px;
@@ -251,7 +252,7 @@ export component ClipboardWindow inherits Window {
                                 root.delete-selected();
                                 return accept;
                             }
-                            if ((event.text == "a" || event.text == "A") && event.modifiers.control) {
+                            if ((event.text == "a" || event.text == "A" || event.text == "\u{0001}") && event.modifiers.control) {
                                 root.select-all-clicked();
                                 return accept;
                             }
@@ -489,7 +490,7 @@ export component ClipboardWindow inherits Window {
                 vertical-stretch: 2;
 
                 key-pressed(event) => {
-                    if ((event.text == "s" || event.text == "S") && event.modifiers.control) {
+                    if ((event.text == "s" || event.text == "S" || event.text == "\u{0013}") && event.modifiers.control) {
                         root.save-content-clicked();
                         return accept;
                     }

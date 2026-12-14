@@ -65,6 +65,7 @@ impl Default for ClipboardUiState {
 }
 
 pub fn hide_clipboard(ctrl: &mut AppController) {
+    ctrl.clipboard_ui.focus_timer.stop();
     ctrl.clipboard_ui.visible = false;
     if let Some(win) = &ctrl.clipboard_ui.window {
         let _ = win.hide();
@@ -126,6 +127,7 @@ pub fn show_clipboard(ctrl: &Rc<RefCell<AppController>>, prefer_saved: bool) {
 
     // Activate and focus the list shortly after showing (matching AHK's smooth focus handoff)
     let weak = win.as_weak();
+    let initial_focus_row = ctrl.borrow().clipboard_ui.focused_row.map(|r| r as i32);
     ctrl.borrow_mut().clipboard_ui.focus_timer.start(
         TimerMode::SingleShot,
         Duration::from_millis(80),
@@ -134,6 +136,9 @@ pub fn show_clipboard(ctrl: &Rc<RefCell<AppController>>, prefer_saved: bool) {
                 if let Some(hwnd) = hwnd_from_slint_window(w.window()) {
                     system::apply_window_style(hwnd, true, false, false);
                     system::activate_window(hwnd);
+                }
+                if let Some(row) = initial_focus_row {
+                    w.invoke_scroll_to_row(row);
                 }
                 w.invoke_focus_list();
             }

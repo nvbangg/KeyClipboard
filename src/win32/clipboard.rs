@@ -1,4 +1,5 @@
 use std::ffi::c_void;
+use std::mem::size_of;
 use std::ptr;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -17,14 +18,20 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
+use windows::Win32::UI::Input::{
+    GetRawInputData, HRAWINPUT, RAWINPUT, RAWINPUTDEVICE, RAWINPUTHEADER, RID_INPUT,
+    RIDEV_INPUTSINK, RIM_TYPEKEYBOARD, RegisterRawInputDevices,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, HWND_MESSAGE,
-    KillTimer, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SetTimer, TranslateMessage,
-    WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_DESTROY, WM_TIMER, WNDCLASSW,
+    KillTimer, MSG, PostMessageW, PostQuitMessage, RI_KEY_BREAK, RegisterClassW, SetTimer,
+    TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_DESTROY,
+    WM_INPUT, WM_TIMER, WNDCLASSW,
 };
 use windows::core::PCWSTR;
 
 use crate::state::ClipboardSnapshot;
+use crate::win32::keyboard_hook;
 use crate::win32::single_instance::{MESSAGE_WINDOW_CLASS, WM_APP_OPEN_SETTINGS};
 
 const CF_UNICODETEXT: u32 = 13;
@@ -243,6 +250,13 @@ fn set_hglobal_format_locked(fmt: u32, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
+pub fn sync_last_sequence() {
+    if let Some(ctx) = LISTENER_CTX.get() {
+        let seq = unsafe { GetClipboardSequenceNumber() };
+        ctx.last_seq.store(seq, Ordering::SeqCst);
+    }
+}
+
 /// Starts a dedicated background thread hosting a hidden `HWND_MESSAGE` window
 /// for event-driven clipboard monitoring (`WM_CLIPBOARDUPDATE`) and single-instance IPC.
 pub fn start_message_listener<F>(
@@ -298,6 +312,14 @@ where
 
             let _ = AddClipboardFormatListener(hwnd);
 
+            let raw_keyboard = [RAWINPUTDEVICE {
+                usUsagePage: 0x01,
+                usUsage: 0x06,
+                dwFlags: RIDEV_INPUTSINK,
+                hwndTarget: hwnd,
+            }];
+            let _ = RegisterRawInputDevices(&raw_keyboard, size_of::<RAWINPUTDEVICE>() as u32);
+
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
                 let _ = TranslateMessage(&msg);
@@ -348,6 +370,27 @@ unsafe extern "system" fn message_wnd_proc(
                 }
             }
             LRESULT(0)
+        }
+        WM_INPUT => {
+            let mut raw = RAWINPUT::default();
+            let mut size = size_of::<RAWINPUT>() as u32;
+            let got = unsafe {
+                GetRawInputData(
+                    HRAWINPUT(lparam.0 as *mut c_void),
+                    RID_INPUT,
+                    Some(&mut raw as *mut RAWINPUT as *mut c_void),
+                    &mut size,
+                    size_of::<RAWINPUTHEADER>() as u32,
+                )
+            };
+            if got != u32::MAX && raw.header.dwType == RIM_TYPEKEYBOARD.0 {
+                let kb = unsafe { raw.data.keyboard };
+                if (kb.VKey == 0x14 || kb.MakeCode == 0x3A) && (kb.Flags as u32 & RI_KEY_BREAK) != 0
+                {
+                    keyboard_hook::notify_raw_capslock_up();
+                }
+            }
+            unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
         }
         WM_APP_OPEN_SETTINGS => {
             if let Some(ctx) = LISTENER_CTX.get() {

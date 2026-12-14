@@ -23,13 +23,31 @@ export component SettingsWindow inherits Window {
     callback new-preset-clicked();
     callback delete-preset-clicked();
 
+    public function focus-root() {
+        root-focus.focus();
+    }
+
+    public function sync-dropdowns() {
+        history-cb.current-value = history-cb.model[history-cb.current-index];
+        preset-cb.current-value = preset-cb.model[preset-cb.current-index];
+        line-cb.current-value = line-cb.model[line-cb.current-index];
+        case-cb.current-value = case-cb.model[case-cb.current-index];
+        sep-cb.current-value = sep-cb.model[sep-cb.current-index];
+    }
+
     title: "KeyClipboard - Settings";
     icon: @image-url("../assets/icon.png");
     always-on-top: true;
-    width: 380px;
-    height: 485px;
+    forward-focus: root-focus;
+    preferred-width: 400px;
+    min-width: 380px;
+    preferred-height: root-layout.preferred-height;
+    min-height: root-layout.min-height;
 
-    FocusScope {
+    root-focus := FocusScope {
+        width: 100%;
+        height: 100%;
+
         key-pressed(event) => {
             if (event.text == Key.Escape) {
                 root.save-clicked();
@@ -38,8 +56,8 @@ export component SettingsWindow inherits Window {
             reject
         }
 
-        VerticalBox {
-            padding: 12px;
+        root-layout := VerticalBox {
+            padding: 14px;
             spacing: 10px;
 
             GroupBox {
@@ -72,8 +90,8 @@ export component SettingsWindow inherits Window {
                             vertical-alignment: center;
                         }
 
-                        ComboBox {
-                            width: 85px;
+                        history-cb := ComboBox {
+                            width: 96px;
                             model: ["50", "100", "200", "500", "1000"];
                             current-index <=> root.history-limit-index;
                         }
@@ -100,7 +118,7 @@ export component SettingsWindow inherits Window {
                     vertical-alignment: center;
                 }
 
-                ComboBox {
+                preset-cb := ComboBox {
                     horizontal-stretch: 1;
                     model: root.preset-names;
                     current-index <=> root.current-preset-index;
@@ -148,7 +166,7 @@ export component SettingsWindow inherits Window {
                             vertical-alignment: center;
                         }
 
-                        ComboBox {
+                        line-cb := ComboBox {
                             horizontal-stretch: 1;
                             model: ["None", "Remove Empty Lines", "Remove Line Breaks"];
                             current-index <=> root.line-option;
@@ -165,7 +183,7 @@ export component SettingsWindow inherits Window {
                             vertical-alignment: center;
                         }
 
-                        ComboBox {
+                        case-cb := ComboBox {
                             horizontal-stretch: 1;
                             model: ["None", "UPPERCASE", "lowercase", "Title Case", "Sentence case"];
                             current-index <=> root.case-option;
@@ -182,7 +200,7 @@ export component SettingsWindow inherits Window {
                             vertical-alignment: center;
                         }
 
-                        ComboBox {
+                        sep-cb := ComboBox {
                             horizontal-stretch: 1;
                             model: ["None", "Space ( )", "Underscore (_)", "Hyphen (-)", "Remove Spaces"];
                             current-index <=> root.separator-option;
@@ -224,13 +242,23 @@ export component NewPresetDialog inherits Window {
     callback create-clicked(string);
     callback cancel-clicked();
 
+    public function focus-input() {
+        name-edit.focus();
+    }
+
     title: "Create New Preset";
     icon: @image-url("../assets/icon.png");
     always-on-top: true;
-    width: 320px;
-    height: 125px;
+    forward-focus: name-edit;
+    preferred-width: 340px;
+    min-width: 320px;
+    preferred-height: root-layout.preferred-height;
+    min-height: root-layout.min-height;
 
     FocusScope {
+        width: 100%;
+        height: 100%;
+
         key-pressed(event) => {
             if (event.text == Key.Escape) {
                 root.cancel-clicked();
@@ -239,15 +267,15 @@ export component NewPresetDialog inherits Window {
             reject
         }
 
-        VerticalBox {
-            padding: 12px;
+        root-layout := VerticalBox {
+            padding: 14px;
             spacing: 10px;
 
             Text {
                 text: "Enter a name for this preset:";
             }
 
-            LineEdit {
+            name-edit := LineEdit {
                 text <=> root.preset-name;
                 accepted(val) => { root.create-clicked(val); }
             }

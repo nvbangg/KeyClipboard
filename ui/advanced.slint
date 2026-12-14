@@ -13,13 +13,23 @@ export component AdvancedWindow inherits Window {
     callback apply-clicked();
     callback close-clicked();
 
+    public function focus-root() {
+        root-focus.focus();
+    }
+
     title: "Advanced Settings";
     icon: @image-url("../assets/icon.png");
     always-on-top: true;
-    width: 350px;
-    height: 390px;
+    forward-focus: root-focus;
+    preferred-width: 380px;
+    min-width: 360px;
+    preferred-height: root-layout.preferred-height;
+    min-height: root-layout.min-height;
 
-    FocusScope {
+    root-focus := FocusScope {
+        width: 100%;
+        height: 100%;
+
         key-pressed(event) => {
             if (event.text == Key.Escape) {
                 root.close-clicked();
@@ -28,8 +38,8 @@ export component AdvancedWindow inherits Window {
             reject
         }
 
-        VerticalBox {
-            padding: 12px;
+        root-layout := VerticalBox {
+            padding: 14px;
             spacing: 10px;
 
             Text {

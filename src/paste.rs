@@ -228,7 +228,9 @@ fn paste_single(
     if let Some(snapshot) = backup {
         let _ = clipboard::restore_snapshot(&snapshot);
     }
+    clipboard::sync_last_sequence();
     if advanced.restore_delay > 0 {
         thread::sleep(Duration::from_millis(advanced.restore_delay));
     }
+    clipboard::sync_last_sequence();
 }
