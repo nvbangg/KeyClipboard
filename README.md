@@ -5,11 +5,13 @@
 >
 > *(Looking for the legacy AutoHotkey v2 version? See branch [`v1.11`](https://github.com/nvbangg/KeyClipboard/tree/v1.11).)*
 
-<div align="center">
+<div align="center"><i>
 
-[![Stars](https://img.shields.io/github/stars/nvbangg/KeyClipboard?label=Star%20this%20repo%20if%20useful%20⭐&logo=github)](https://github.com/nvbangg/KeyClipboard) &ensp; [![Donate](https://img.shields.io/badge/Support%20this%20project-pink?style=social&logo=github-sponsors)](https://nvbangg.github.io/#donate)
-<br>👉 Other Tools: [nvbangg-tools](https://github.com/nvbangg/nvbangg-tools)
-</div>
+Maintained with ❤️ by **[@nvbangg](https://github.com/nvbangg)**
+
+[![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&duration=1500&pause=1000&color=FF4F81&center=true&vCenter=true&width=490&lines=%E2%AD%90+Star+this+repo+if+you+find+it+useful)](https://github.com/nvbangg/KeyClipboard)
+
+</i></div>
 
 ## 📌 Highlighted Features
 
@@ -26,14 +28,14 @@
 ## ⬇️ Installation
 
 ### Option 1: Download Prebuilt Binary
-1. Download and extract [KeyClipboard.zip](https://github.com/nvbangg/KeyClipboard/releases/latest)
-2. Run `KeyClipboard.exe`
+1. Download `KeyClipboard.exe` from [Latest Release](https://github.com/nvbangg/KeyClipboard/releases/latest)
+2. Run `KeyClipboard.exe` (standalone executable, no runtime installation required)
 
 ### Option 2: Build from Source (Windows)
 Prerequisites: [Rust](https://rustup.rs/) (`stable-x86_64-pc-windows-msvc`) and Visual Studio C++ Build Tools (MSVC + Windows SDK).
 
 ```powershell
-git clone https://github.com/nvbangg/KeyClipboard.git
+git clone https://github.com/nvbangg/KeyClipboard
 cd KeyClipboard
 cargo build --release
 ```
