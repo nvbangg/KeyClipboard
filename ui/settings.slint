@@ -1,0 +1,276 @@
+import { Button, CheckBox, ComboBox, GroupBox, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+
+export component SettingsWindow inherits Window {
+    in-out property <bool> replace-win-clip: true;
+    in-out property <bool> auto-start: true;
+    in-out property <bool> show-copied: false;
+    in-out property <int> history-limit-index: 1;
+
+    in property <[string]> preset-names: ["Default"];
+    in-out property <int> current-preset-index: 0;
+
+    in-out property <bool> remove-accents: true;
+    in-out property <bool> remove-special: true;
+    in-out property <int> line-option: 0;
+    in-out property <int> case-option: 3;
+    in-out property <int> separator-option: 4;
+
+    callback save-clicked();
+    callback open-advanced();
+    callback open-shortcuts();
+    callback open-about();
+    callback preset-selected(string);
+    callback new-preset-clicked();
+    callback delete-preset-clicked();
+
+    title: "KeyClipboard - Settings";
+    icon: @image-url("../assets/icon.png");
+    always-on-top: true;
+    width: 380px;
+    height: 485px;
+
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.save-clicked();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalBox {
+            padding: 12px;
+            spacing: 10px;
+
+            GroupBox {
+                title: "App Settings";
+
+                VerticalBox {
+                    spacing: 6px;
+
+                    CheckBox {
+                        text: "Replace Windows Clipboard (Win+V)";
+                        checked <=> root.replace-win-clip;
+                    }
+
+                    CheckBox {
+                        text: "Auto start with Windows";
+                        checked <=> root.auto-start;
+                    }
+
+                    CheckBox {
+                        text: "Show copy notification";
+                        checked <=> root.show-copied;
+                    }
+
+                    HorizontalBox {
+                        padding: 0px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "History Limit:";
+                            vertical-alignment: center;
+                        }
+
+                        ComboBox {
+                            width: 85px;
+                            model: ["50", "100", "200", "500", "1000"];
+                            current-index <=> root.history-limit-index;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        Button {
+                            text: "Advanced...";
+                            clicked => { root.open-advanced(); }
+                        }
+                    }
+                }
+            }
+
+            HorizontalBox {
+                padding-left: 4px;
+                padding-right: 4px;
+                padding-top: 0px;
+                padding-bottom: 0px;
+                spacing: 8px;
+
+                Text {
+                    text: "Presets:";
+                    vertical-alignment: center;
+                }
+
+                ComboBox {
+                    horizontal-stretch: 1;
+                    model: root.preset-names;
+                    current-index <=> root.current-preset-index;
+                    selected(value) => {
+                        root.preset-selected(value);
+                    }
+                }
+
+                Button {
+                    text: "Del";
+                    width: 48px;
+                    clicked => { root.delete-preset-clicked(); }
+                }
+
+                Button {
+                    text: "New";
+                    width: 56px;
+                    clicked => { root.new-preset-clicked(); }
+                }
+            }
+
+            GroupBox {
+                title: "Format Options";
+
+                VerticalBox {
+                    spacing: 6px;
+
+                    CheckBox {
+                        text: "Remove Accents";
+                        checked <=> root.remove-accents;
+                    }
+
+                    CheckBox {
+                        text: "Remove Special Characters";
+                        checked <=> root.remove-special;
+                    }
+
+                    HorizontalBox {
+                        padding: 0px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Line Break:";
+                            width: 115px;
+                            vertical-alignment: center;
+                        }
+
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: ["None", "Remove Empty Lines", "Remove Line Breaks"];
+                            current-index <=> root.line-option;
+                        }
+                    }
+
+                    HorizontalBox {
+                        padding: 0px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Text Case:";
+                            width: 115px;
+                            vertical-alignment: center;
+                        }
+
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: ["None", "UPPERCASE", "lowercase", "Title Case", "Sentence case"];
+                            current-index <=> root.case-option;
+                        }
+                    }
+
+                    HorizontalBox {
+                        padding: 0px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Word Separator:";
+                            width: 115px;
+                            vertical-alignment: center;
+                        }
+
+                        ComboBox {
+                            horizontal-stretch: 1;
+                            model: ["None", "Space ( )", "Underscore (_)", "Hyphen (-)", "Remove Spaces"];
+                            current-index <=> root.separator-option;
+                        }
+                    }
+                }
+            }
+
+            HorizontalBox {
+                padding: 0px;
+                spacing: 8px;
+
+                Button {
+                    text: "Save";
+                    primary: true;
+                    horizontal-stretch: 1;
+                    clicked => { root.save-clicked(); }
+                }
+
+                Button {
+                    text: "Shortcuts";
+                    horizontal-stretch: 1;
+                    clicked => { root.open-shortcuts(); }
+                }
+
+                Button {
+                    text: "About";
+                    horizontal-stretch: 1;
+                    clicked => { root.open-about(); }
+                }
+            }
+        }
+    }
+}
+
+export component NewPresetDialog inherits Window {
+    in-out property <string> preset-name: "";
+
+    callback create-clicked(string);
+    callback cancel-clicked();
+
+    title: "Create New Preset";
+    icon: @image-url("../assets/icon.png");
+    always-on-top: true;
+    width: 320px;
+    height: 125px;
+
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.cancel-clicked();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalBox {
+            padding: 12px;
+            spacing: 10px;
+
+            Text {
+                text: "Enter a name for this preset:";
+            }
+
+            LineEdit {
+                text <=> root.preset-name;
+                accepted(val) => { root.create-clicked(val); }
+            }
+
+            HorizontalBox {
+                padding: 0px;
+                spacing: 8px;
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Button {
+                    text: "Create";
+                    primary: true;
+                    width: 88px;
+                    clicked => { root.create-clicked(root.preset-name); }
+                }
+
+                Button {
+                    text: "Cancel";
+                    width: 80px;
+                    clicked => { root.cancel-clicked(); }
+                }
+            }
+        }
+    }
+}

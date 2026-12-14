@@ -1,0 +1,29 @@
+import { Palette } from "std-widgets.slint";
+
+export component ToastWindow inherits Window {
+    in property <string> message: "";
+
+    title: "KeyClipboard";
+    no-frame: true;
+    always-on-top: true;
+    width: 320px;
+    height: 44px;
+
+    Rectangle {
+        background: Palette.alternate-background;
+        border-color: Palette.border;
+        border-width: 1px;
+        border-radius: 6px;
+
+        Text {
+            text: root.message;
+            font-size: 14px;
+            font-weight: 600;
+            color: Palette.foreground;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+            width: parent.width - 20px;
+        }
+    }
+}

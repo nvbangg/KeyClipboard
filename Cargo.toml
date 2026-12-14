@@ -10,6 +10,7 @@ name = "KeyClipboard"
 path = "src/main.rs"
 
 [dependencies]
+raw-window-handle = "0.6"
 slint = { version = "1.19", default-features = false, features = [
     "std",
     "backend-winit",

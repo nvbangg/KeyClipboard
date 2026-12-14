@@ -1,0 +1,174 @@
+import { Button, HorizontalBox, ScrollView, VerticalBox } from "std-widgets.slint";
+
+export component InfoDialog inherits Window {
+    in property <string> dialog-title: "KeyClipboard";
+    in property <string> body-text: "";
+
+    callback ok-clicked();
+
+    title: root.dialog-title;
+    icon: @image-url("../assets/icon.png");
+    always-on-top: true;
+    width: 440px;
+    height: 360px;
+
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape || event.text == Key.Return) {
+                root.ok-clicked();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalBox {
+            padding: 14px;
+            spacing: 10px;
+
+            ScrollView {
+                vertical-stretch: 1;
+
+                Text {
+                    text: root.body-text;
+                    wrap: word-wrap;
+                    font-size: 13px;
+                }
+            }
+
+            HorizontalBox {
+                padding: 0px;
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Button {
+                    text: "OK";
+                    primary: true;
+                    width: 88px;
+                    clicked => { root.ok-clicked(); }
+                }
+            }
+        }
+    }
+}
+
+export component AboutDialog inherits Window {
+    in property <string> version-text: "2.0.0";
+
+    callback open-github();
+    callback close-clicked();
+
+    title: "About KeyClipboard";
+    icon: @image-url("../assets/icon.png");
+    always-on-top: true;
+    width: 340px;
+    height: 175px;
+
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close-clicked();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalBox {
+            padding: 16px;
+            spacing: 8px;
+
+            Text {
+                text: "KeyClipboard";
+                font-size: 16px;
+                font-weight: 700;
+            }
+
+            Text {
+                text: "Version: " + root.version-text;
+                font-size: 13px;
+            }
+
+            Text {
+                text: "Source: github.com/nvbangg/KeyClipboard";
+                font-size: 13px;
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalBox {
+                padding: 0px;
+                spacing: 8px;
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Button {
+                    text: "Open GitHub";
+                    primary: true;
+                    clicked => { root.open-github(); }
+                }
+
+                Button {
+                    text: "Close";
+                    width: 80px;
+                    clicked => { root.close-clicked(); }
+                }
+            }
+        }
+    }
+}
+
+export component ConfirmDialog inherits Window {
+    in property <string> dialog-title: "Confirm";
+    in property <string> message: "";
+
+    callback confirmed();
+    callback cancelled();
+
+    title: root.dialog-title;
+    icon: @image-url("../assets/icon.png");
+    always-on-top: true;
+    width: 340px;
+    height: 130px;
+
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.cancelled();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalBox {
+            padding: 14px;
+            spacing: 12px;
+
+            Text {
+                text: root.message;
+                wrap: word-wrap;
+                vertical-stretch: 1;
+                vertical-alignment: center;
+                font-size: 13px;
+            }
+
+            HorizontalBox {
+                padding: 0px;
+                spacing: 8px;
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Button {
+                    text: "Yes";
+                    primary: true;
+                    width: 80px;
+                    clicked => { root.confirmed(); }
+                }
+
+                Button {
+                    text: "No";
+                    width: 80px;
+                    clicked => { root.cancelled(); }
+                }
+            }
+        }
+    }
+}

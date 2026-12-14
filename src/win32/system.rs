@@ -281,6 +281,10 @@ pub fn position_toast_window(hwnd_raw: isize) {
     }
 }
 
+pub fn get_foreground_window() -> isize {
+    unsafe { GetForegroundWindow().0 as isize }
+}
+
 pub fn activate_window(hwnd_raw: isize) {
     if hwnd_raw == 0 {
         return;

@@ -2275,6 +2275,7 @@ dependencies = [
 name = "key_clipboard"
 version = "2.0.0"
 dependencies = [
+ "raw-window-handle",
  "slint",
  "slint-build",
  "windows 0.101.0",

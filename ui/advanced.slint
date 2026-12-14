@@ -1,0 +1,236 @@
+import { Button, GroupBox, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+
+export component AdvancedWindow inherits Window {
+    in-out property <string> monitor-delay: "100";
+    in-out property <string> paste-delay: "50";
+    in-out property <string> restore-delay: "100";
+    in-out property <string> enter-delay: "50";
+    in-out property <string> tab-delay: "50";
+    in-out property <string> enter-count: "1";
+    in-out property <string> tab-count: "1";
+
+    callback reset-clicked();
+    callback apply-clicked();
+    callback close-clicked();
+
+    title: "Advanced Settings";
+    icon: @image-url("../assets/icon.png");
+    always-on-top: true;
+    width: 350px;
+    height: 390px;
+
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close-clicked();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalBox {
+            padding: 12px;
+            spacing: 10px;
+
+            Text {
+                text: "Advanced Configuration";
+                font-size: 14px;
+                font-weight: 600;
+                horizontal-alignment: center;
+            }
+
+            GroupBox {
+                title: "Clipboard Monitor";
+
+                HorizontalBox {
+                    padding: 0px;
+                    spacing: 8px;
+
+                    Text {
+                        text: "Monitor Delay:";
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+
+                    LineEdit {
+                        width: 72px;
+                        input-type: number;
+                        text <=> root.monitor-delay;
+                    }
+
+                    Text {
+                        text: "ms";
+                        width: 24px;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            GroupBox {
+                title: "Paste Operations";
+
+                VerticalBox {
+                    spacing: 6px;
+
+                    HorizontalBox {
+                        padding: 0px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Action Delay:";
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+
+                        LineEdit {
+                            width: 72px;
+                            input-type: number;
+                            text <=> root.paste-delay;
+                        }
+
+                        Text {
+                            text: "ms";
+                            width: 24px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalBox {
+                        padding: 0px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Restore Delay:";
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+
+                        LineEdit {
+                            width: 72px;
+                            input-type: number;
+                            text <=> root.restore-delay;
+                        }
+
+                        Text {
+                            text: "ms";
+                            width: 24px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            GroupBox {
+                title: "Input Operations";
+
+                VerticalBox {
+                    spacing: 6px;
+
+                    HorizontalBox {
+                        padding: 0px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Enter Delay:";
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+
+                        LineEdit {
+                            width: 72px;
+                            input-type: number;
+                            text <=> root.enter-delay;
+                        }
+
+                        Text {
+                            text: "ms";
+                            width: 24px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalBox {
+                        padding: 0px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Tab Delay:";
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+
+                        LineEdit {
+                            width: 72px;
+                            input-type: number;
+                            text <=> root.tab-delay;
+                        }
+
+                        Text {
+                            text: "ms";
+                            width: 24px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    HorizontalBox {
+                        padding: 0px;
+                        spacing: 8px;
+
+                        Text {
+                            text: "Enter Count:";
+                            vertical-alignment: center;
+                        }
+
+                        LineEdit {
+                            width: 48px;
+                            input-type: number;
+                            text <=> root.enter-count;
+                        }
+
+                        Text {
+                            text: "Tab Count:";
+                            vertical-alignment: center;
+                        }
+
+                        LineEdit {
+                            width: 48px;
+                            input-type: number;
+                            text <=> root.tab-count;
+                        }
+
+                        Text {
+                            text: "(0-10)";
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            HorizontalBox {
+                padding: 0px;
+                spacing: 8px;
+
+                Button {
+                    text: "Reset";
+                    width: 80px;
+                    clicked => { root.reset-clicked(); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Button {
+                    text: "Apply";
+                    primary: true;
+                    width: 76px;
+                    clicked => { root.apply-clicked(); }
+                }
+
+                Button {
+                    text: "Close";
+                    width: 76px;
+                    clicked => { root.close-clicked(); }
+                }
+            }
+        }
+    }
+}
