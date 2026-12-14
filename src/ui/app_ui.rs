@@ -15,6 +15,9 @@ use crate::config::{
 use crate::paste::{PasteJob, PastePayload, PasteSeparator, PasteWorker};
 use crate::state::{AppState, FormatMode, TabKind};
 use crate::storage;
+use crate::ui::clipboard_ui::{
+    ClipboardUiState, hide_clipboard, refresh_if_visible, show_clipboard,
+};
 use crate::ui::hwnd_from_slint_window;
 use crate::win32::clipboard::SystemEvent;
 use crate::win32::keyboard_hook::HotkeyCommand;
@@ -65,6 +68,7 @@ pub struct AppController {
     pub paste_worker: PasteWorker,
     pub replace_win_clip: Arc<AtomicBool>,
     pub monitor_delay_ms: Arc<AtomicU64>,
+    pub clipboard_ui: ClipboardUiState,
     settings_win: Option<SettingsWindow>,
     advanced_win: Option<AdvancedWindow>,
     new_preset_win: Option<NewPresetDialog>,
@@ -88,6 +92,7 @@ impl AppController {
             paste_worker,
             replace_win_clip,
             monitor_delay_ms,
+            clipboard_ui: ClipboardUiState::default(),
             settings_win: None,
             advanced_win: None,
             new_preset_win: None,
@@ -175,6 +180,7 @@ pub fn handle_system_event(ctrl: &Rc<RefCell<AppController>>, event: SystemEvent
             let show_copied = {
                 let mut c = ctrl.borrow_mut();
                 actions::push_clipboard_entry(&mut c.state, text, original);
+                refresh_if_visible(&mut c);
                 c.state.config.show_copied
             };
             if show_copied {
@@ -195,32 +201,12 @@ pub fn handle_hotkey(ctrl: &Rc<RefCell<AppController>>, cmd: HotkeyCommand) {
             }
         }
         HotkeyCommand::SwitchPreset => switch_next_preset(ctrl),
-        HotkeyCommand::ShowClipboard { saved } => {
-            let c = ctrl.borrow();
-            let tab = if saved {
-                TabKind::Saved
-            } else {
-                TabKind::History
-            };
-            if c.state.history.is_empty() && c.state.saved.is_empty() {
-                drop(c);
-                show_toast(ctrl, "History empty", 1300);
-            } else {
-                drop(c);
-                show_toast(
-                    ctrl,
-                    &format!(
-                        "Clipboard Manager ({}) ready in Milestone 4",
-                        tab.display_name()
-                    ),
-                    1300,
-                );
-            }
-        }
+        HotkeyCommand::ShowClipboard { saved } => show_clipboard(ctrl, saved),
         HotkeyCommand::ClearHistory => {
             {
                 let mut c = ctrl.borrow_mut();
                 actions::clear_tab(&mut c.state, TabKind::History);
+                hide_clipboard(&mut c);
             }
             show_toast(ctrl, "All History have been cleared", 1300);
         }
@@ -998,6 +984,7 @@ fn execute_confirmed_action(ctrl: &Rc<RefCell<AppController>>, action: ConfirmAc
                 let mut c = ctrl.borrow_mut();
                 actions::clear_tab(&mut c.state, TabKind::Saved);
                 c.save_saved_items();
+                hide_clipboard(&mut c);
             }
             show_toast(ctrl, "All Saved have been cleared", 1300);
         }

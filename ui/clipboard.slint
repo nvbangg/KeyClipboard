@@ -1,0 +1,537 @@
+import { Button, HorizontalBox, LineEdit, ListView, Palette, TextEdit, VerticalBox } from "std-widgets.slint";
+
+export struct ClipRow {
+    original-index: int,
+    display-index: int,
+    caption: string,
+    selected: bool,
+    focused: bool,
+}
+
+export component ClipboardWindow inherits Window {
+    in-out property <int> active-tab: 0; // 0 = History, 1 = Saved
+    in-out property <string> search-text: "";
+    in-out property <string> viewer-text: "";
+    in property <bool> sort-ascending: true;
+    in property <[ClipRow]> rows: [];
+    in property <int> selected-count: 0;
+    in property <bool> show-pin-action: true;
+
+    callback tab-changed(int);
+    callback search-changed(string);
+    callback toggle-sort();
+    callback select-all-clicked();
+    callback select-pinned-clicked();
+    callback row-clicked(int, bool, bool); // visible_row, shift, ctrl
+    callback row-double-clicked(int);      // visible_row
+    callback row-right-clicked(int);       // visible_row
+    callback list-navigate(int, bool);     // delta (-1 or +1), shift
+    callback paste-action(int, int);       // format_mode (0=Plain, 1=Format, -1=Original), sep (0=None, 1=Tab, 2=Enter)
+    callback move-selected(int);           // delta (-1 or +1)
+    callback move-to-top();
+    callback move-to-bottom();
+    callback reverse-order();
+    callback toggle-pin(bool);
+    callback add-to-other-tab();
+    callback duplicate-to-history(bool);   // apply_format
+    callback split-to-lines();
+    callback replace-with-format();
+    callback delete-selected();
+    callback delete-others();
+    callback save-content-clicked();
+    callback clear-all-clicked();
+    callback help-clicked();
+    callback close-requested();
+
+    public function focus-list() {
+        list-focus.focus();
+    }
+
+    public function scroll-to-row(visible-row: int) {
+        if (visible-row >= 0) {
+            let row-top = visible-row * 28px;
+            let row-bottom = row-top + 28px;
+            let view-top = -list-view.content-y;
+            let view-bottom = view-top + list-view.height;
+            if (row-top < view-top) {
+                list-view.content-y = -row-top;
+            } else if (row-bottom > view-bottom) {
+                list-view.content-y = -(row-bottom - list-view.height);
+            }
+        }
+    }
+
+    title: "Clipboard Manager";
+    icon: @image-url("../assets/icon.png");
+    always-on-top: true;
+    preferred-width: 720px;
+    preferred-height: 570px;
+    min-width: 560px;
+    min-height: 440px;
+
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.close-requested();
+                return accept;
+            }
+            if (event.text == Key.Tab && event.modifiers.control) {
+                let next = root.active-tab == 0 ? 1 : 0;
+                root.tab-changed(next);
+                return accept;
+            }
+            reject
+        }
+
+        VerticalBox {
+            padding: 8px;
+            spacing: 8px;
+
+            // Tabs Header
+            HorizontalBox {
+                padding: 0px;
+                spacing: 4px;
+
+                Button {
+                    text: "History";
+                    primary: root.active-tab == 0;
+                    width: 110px;
+                    clicked => {
+                        if (root.active-tab != 0) {
+                            root.tab-changed(0);
+                        }
+                    }
+                }
+
+                Button {
+                    text: "Saved";
+                    primary: root.active-tab == 1;
+                    width: 110px;
+                    clicked => {
+                        if (root.active-tab != 1) {
+                            root.tab-changed(1);
+                        }
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            // Toolbar: Select All, Select Pinned (History only), Search
+            HorizontalBox {
+                padding: 0px;
+                spacing: 8px;
+
+                Button {
+                    text: "Select All";
+                    clicked => {
+                        list-focus.focus();
+                        root.select-all-clicked();
+                    }
+                }
+
+                if root.active-tab == 0: Button {
+                    text: "Select Pinned";
+                    clicked => {
+                        list-focus.focus();
+                        root.select-pinned-clicked();
+                    }
+                }
+
+                Text {
+                    text: "Search:";
+                    vertical-alignment: center;
+                }
+
+                LineEdit {
+                    horizontal-stretch: 1;
+                    text <=> root.search-text;
+                    edited(val) => { root.search-changed(val); }
+                }
+            }
+
+            // List Table Container
+            Rectangle {
+                vertical-stretch: 3;
+                border-color: Palette.border;
+                border-width: 1px;
+                border-radius: 4px;
+                background: Palette.control-background;
+                clip: true;
+
+                VerticalBox {
+                    padding: 0px;
+                    spacing: 0px;
+
+                    // Column Header Row
+                    Rectangle {
+                        height: 28px;
+                        background: Palette.alternate-background;
+                        border-color: Palette.border;
+                        border-width: 1px;
+
+                        HorizontalLayout {
+                            padding: 0px;
+                            spacing: 0px;
+
+                            Rectangle {
+                                width: 64px;
+
+                                TouchArea {
+                                    clicked => { root.toggle-sort(); }
+                                }
+
+                                Text {
+                                    text: root.sort-ascending ? "Index ▲" : "Index ▼";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Rectangle {
+                                width: 1px;
+                                background: Palette.border;
+                            }
+
+                            Rectangle {
+                                horizontal-stretch: 1;
+
+                                Text {
+                                    x: 8px;
+                                    text: "Content";
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                    height: parent.height;
+                                }
+                            }
+                        }
+                    }
+
+                    // Interactive List + ContextMenuArea
+                    list-focus := FocusScope {
+                        vertical-stretch: 1;
+
+                        key-pressed(event) => {
+                            if (event.text == Key.Return) {
+                                if (event.modifiers.shift) {
+                                    if (root.active-tab == 0) {
+                                        root.paste-action(1, 0);
+                                        return accept;
+                                    }
+                                } else if (event.modifiers.control) {
+                                    if (root.active-tab == 0) {
+                                        root.paste-action(-1, 0);
+                                        return accept;
+                                    }
+                                } else {
+                                    root.paste-action(0, 0);
+                                    return accept;
+                                }
+                            }
+                            if (event.text == Key.UpArrow) {
+                                if (event.modifiers.alt) {
+                                    root.move-selected(-1);
+                                } else {
+                                    root.list-navigate(-1, event.modifiers.shift);
+                                }
+                                return accept;
+                            }
+                            if (event.text == Key.DownArrow) {
+                                if (event.modifiers.alt) {
+                                    root.move-selected(1);
+                                } else {
+                                    root.list-navigate(1, event.modifiers.shift);
+                                }
+                                return accept;
+                            }
+                            if (event.text == Key.Delete) {
+                                root.delete-selected();
+                                return accept;
+                            }
+                            if ((event.text == "a" || event.text == "A") && event.modifiers.control) {
+                                root.select-all-clicked();
+                                return accept;
+                            }
+                            reject
+                        }
+
+                        ctx-menu := ContextMenuArea {
+                            enabled: false;
+                            width: 100%;
+                            height: 100%;
+
+                            Menu {
+                                // Paste actions (single vs multi selection)
+                                if root.selected-count > 1: Menu {
+                                    title: "Paste";
+                                    MenuItem {
+                                        title: "Paste";
+                                        activated => { root.paste-action(0, 0); }
+                                    }
+                                    MenuItem {
+                                        title: "Paste with Tab";
+                                        activated => { root.paste-action(0, 1); }
+                                    }
+                                    MenuItem {
+                                        title: "Paste with Enter";
+                                        activated => { root.paste-action(0, 2); }
+                                    }
+                                }
+
+                                if root.selected-count > 1: Menu {
+                                    title: "Paste Format";
+                                    MenuItem {
+                                        title: "Paste Format";
+                                        activated => { root.paste-action(1, 0); }
+                                    }
+                                    MenuItem {
+                                        title: "Paste Format with Tab";
+                                        activated => { root.paste-action(1, 1); }
+                                    }
+                                    MenuItem {
+                                        title: "Paste Format with Enter";
+                                        activated => { root.paste-action(1, 2); }
+                                    }
+                                }
+
+                                if root.selected-count > 1 && root.active-tab == 0: Menu {
+                                    title: "Paste Original";
+                                    MenuItem {
+                                        title: "Paste Original";
+                                        activated => { root.paste-action(-1, 0); }
+                                    }
+                                    MenuItem {
+                                        title: "Paste Original with Tab";
+                                        activated => { root.paste-action(-1, 1); }
+                                    }
+                                    MenuItem {
+                                        title: "Paste Original with Enter";
+                                        activated => { root.paste-action(-1, 2); }
+                                    }
+                                }
+
+                                if root.selected-count <= 1: MenuItem {
+                                    title: "Paste";
+                                    activated => { root.paste-action(0, 0); }
+                                }
+
+                                if root.selected-count <= 1: MenuItem {
+                                    title: "Paste Format";
+                                    activated => { root.paste-action(1, 0); }
+                                }
+
+                                if root.selected-count <= 1 && root.active-tab == 0: MenuItem {
+                                    title: "Paste Original";
+                                    activated => { root.paste-action(-1, 0); }
+                                }
+
+                                MenuSeparator { }
+
+                                if root.active-tab == 0 && root.show-pin-action: MenuItem {
+                                    title: "Pin";
+                                    activated => { root.toggle-pin(true); }
+                                }
+
+                                if root.active-tab == 0 && !root.show-pin-action: MenuItem {
+                                    title: "Unpin";
+                                    activated => { root.toggle-pin(false); }
+                                }
+
+                                if root.active-tab == 0: MenuItem {
+                                    title: "Add to Saved";
+                                    activated => { root.add-to-other-tab(); }
+                                }
+
+                                if root.active-tab == 0: Menu {
+                                    title: "Add to History";
+                                    MenuItem {
+                                        title: "Add to History";
+                                        activated => { root.duplicate-to-history(false); }
+                                    }
+                                    MenuItem {
+                                        title: "Add Format to History";
+                                        activated => { root.duplicate-to-history(true); }
+                                    }
+                                    MenuItem {
+                                        title: "Add Split by Lines";
+                                        activated => { root.split-to-lines(); }
+                                    }
+                                    MenuItem {
+                                        title: "Replace with Format";
+                                        activated => { root.replace-with-format(); }
+                                    }
+                                }
+
+                                if root.active-tab == 1: MenuItem {
+                                    title: "Add to History";
+                                    activated => { root.add-to-other-tab(); }
+                                }
+
+                                MenuSeparator { }
+
+                                Menu {
+                                    title: "Sort Items";
+                                    MenuItem {
+                                        title: "Move to Top";
+                                        activated => { root.move-to-top(); }
+                                    }
+                                    MenuItem {
+                                        title: "Move to Bottom";
+                                        activated => { root.move-to-bottom(); }
+                                    }
+                                    if root.selected-count > 1: MenuItem {
+                                        title: "Reverse Order";
+                                        activated => { root.reverse-order(); }
+                                    }
+                                }
+
+                                MenuItem {
+                                    title: "Delete Item";
+                                    activated => { root.delete-selected(); }
+                                }
+
+                                MenuItem {
+                                    title: "Delete Others";
+                                    activated => { root.delete-others(); }
+                                }
+                            }
+
+                            list-view := ListView {
+                                width: 100%;
+                                height: 100%;
+
+                                for row[idx] in root.rows: Rectangle {
+                                    height: 28px;
+                                    background: row.selected
+                                        ? Palette.selection-background
+                                        : (row-ta.has-hover ? Palette.alternate-background : transparent);
+                                    border-color: row.focused ? Palette.accent-background : Palette.border;
+                                    border-width: row.focused ? 1px : 0px;
+
+                                    row-ta := TouchArea {
+                                        pointer-event(event) => {
+                                            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                                                list-focus.focus();
+                                                root.row-clicked(idx, event.modifiers.shift, event.modifiers.control);
+                                            } else if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                                                list-focus.focus();
+                                                root.row-right-clicked(idx);
+                                            } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right) {
+                                                ctx-menu.show({
+                                                    x: self.absolute-position.x - ctx-menu.absolute-position.x + self.mouse-x,
+                                                    y: self.absolute-position.y - ctx-menu.absolute-position.y + self.mouse-y,
+                                                });
+                                            }
+                                        }
+
+                                        double-clicked => {
+                                            list-focus.focus();
+                                            root.row-double-clicked(idx);
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding: 0px;
+                                        spacing: 0px;
+
+                                        Text {
+                                            width: 64px;
+                                            text: row.display-index;
+                                            font-size: 13px;
+                                            color: row.selected ? Palette.selection-foreground : Palette.foreground;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+
+                                        Rectangle {
+                                            width: 1px;
+                                            background: Palette.border;
+                                            opacity: 0.5;
+                                        }
+
+                                        Rectangle {
+                                            horizontal-stretch: 1;
+                                            clip: true;
+
+                                            Text {
+                                                x: 8px;
+                                                width: parent.width - 16px;
+                                                height: parent.height;
+                                                text: row.caption;
+                                                font-size: 13px;
+                                                color: row.selected ? Palette.selection-foreground : Palette.foreground;
+                                                vertical-alignment: center;
+                                                overflow: elide;
+                                            }
+                                        }
+                                    }
+
+                                    // Subtle grid separator line
+                                    Rectangle {
+                                        y: parent.height - 1px;
+                                        width: parent.width;
+                                        height: 1px;
+                                        background: Palette.border;
+                                        opacity: 0.25;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Content Viewer / Editor (Ctrl+S saves/creates)
+            FocusScope {
+                vertical-stretch: 2;
+
+                key-pressed(event) => {
+                    if ((event.text == "s" || event.text == "S") && event.modifiers.control) {
+                        root.save-content-clicked();
+                        return accept;
+                    }
+                    reject
+                }
+
+                TextEdit {
+                    width: 100%;
+                    height: 100%;
+                    text <=> root.viewer-text;
+                    wrap: word-wrap;
+                }
+            }
+
+            // Bottom Action Bar
+            HorizontalBox {
+                padding: 0px;
+                spacing: 12px;
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Button {
+                    text: "Save/Create";
+                    primary: true;
+                    width: 120px;
+                    clicked => { root.save-content-clicked(); }
+                }
+
+                Button {
+                    text: "Clear All";
+                    width: 120px;
+                    clicked => { root.clear-all-clicked(); }
+                }
+
+                Button {
+                    text: "Help";
+                    width: 120px;
+                    clicked => { root.help-clicked(); }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+            }
+        }
+    }
+}

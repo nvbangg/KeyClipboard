@@ -1,13 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-#[allow(dead_code)]
 mod actions;
 mod config;
 mod format;
 mod paste;
 mod state;
 mod storage;
-#[allow(dead_code)]
 mod ui;
 mod win32;
 

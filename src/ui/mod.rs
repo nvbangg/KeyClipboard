@@ -1,4 +1,5 @@
 pub mod app_ui;
+pub mod clipboard_ui;
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
